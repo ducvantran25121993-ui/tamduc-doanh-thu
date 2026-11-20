@@ -162,9 +162,9 @@ export function parseMonthlySheet(csvText: string): MonthDataset[] {
 
       if (!cleanRegName && currentRegion && currentRegion.services.length >= 4 && (svcDataCount > 0 || rowDataCL > 0 || vat > 0 || rev > 0)) {
         // Fallback for unnamed extra block
-      } else if (cleanRegName) {
-        if (!currentRegion || (currentRegion.name !== cleanRegName && currentRegion.services.length >= 4)) {
-          const existing = regions.find((r) => r.name === cleanRegName);
+      } else if (cleanRegName && !/^\d+$/.test(cleanRegName)) {
+        if (!currentRegion || currentRegion.name.toLowerCase() !== cleanRegName.toLowerCase()) {
+          const existing = regions.find((r) => r.name.toLowerCase() === cleanRegName.toLowerCase());
           if (existing) {
             currentRegion = existing;
           } else {
