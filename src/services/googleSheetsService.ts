@@ -37,6 +37,7 @@ export const MONTH_GIDS: Record<number, string> = {
   9: '1189243661',
   10: '1397851424',
   11: '2063800911',
+  12: '402832933',
 };
 
 // Helper to extract Spreadsheet ID from Google Sheet URL
@@ -113,6 +114,7 @@ export function parseMonthlySheet(csvText: string): MonthDataset[] {
     { month: 9, label: 'Tháng 9', regionCol: 66, svcCol: 67, cpSvcCol: 68, cpTongCol: -1, vatCol: 69, revCol: 70, pctCol: 71, svcDataCol: 72, regDataCol: 73 },
     { month: 10, label: 'Tháng 10', regionCol: 74, svcCol: 75, cpSvcCol: 76, cpTongCol: -1, vatCol: 77, revCol: 78, pctCol: 79, svcDataCol: 80, regDataCol: 81 },
     { month: 11, label: 'Tháng 11', regionCol: 82, svcCol: 83, cpSvcCol: 84, cpTongCol: -1, vatCol: 85, revCol: 86, pctCol: 87, svcDataCol: 88, regDataCol: 89 },
+    { month: 12, label: 'Tháng 12', regionCol: 90, svcCol: 91, cpSvcCol: 92, cpTongCol: -1, vatCol: 93, revCol: 94, pctCol: 95, svcDataCol: 96, regDataCol: 97 },
   ];
 
   const datasets: MonthDataset[] = [];
@@ -422,7 +424,7 @@ export function parseCheckinSheet(csvText: string): CheckinMap {
   const rows = parseCSV(csvText);
   const checkinMap: CheckinMap = {};
 
-  for (let m = 1; m <= 9; m++) {
+  for (let m = 1; m <= 12; m++) {
     checkinMap[m] = {};
     const baseCol = (m - 1) * 4;
     let currentRegion = '';

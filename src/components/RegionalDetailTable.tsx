@@ -116,7 +116,7 @@ export const RegionalDetailTable: React.FC<RegionalDetailTableProps> = ({
     if (activeMonth === 'q1') return [1, 2, 3];
     if (activeMonth === 'q2') return [4, 5, 6];
     if (activeMonth === 'q3') return [7, 8, 9];
-    if (activeMonth === 'q4') return [10, 11];
+    if (activeMonth === 'q4') return [10, 11, 12];
     if (isCustomRange(activeMonth)) {
       const parsed = parseCustomRange(activeMonth);
       if (parsed && parsed.length > 0) return parsed;
@@ -126,7 +126,7 @@ export const RegionalDetailTable: React.FC<RegionalDetailTableProps> = ({
       const num = parseInt(match[0], 10);
       if (num >= 1 && num <= 12) return [num];
     }
-    return [11];
+    return [12];
   }, [activeMonth, monthLabel]);
 
   // Filter daily records matching active month(s)

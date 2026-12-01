@@ -38,16 +38,17 @@ import {
 import { getCurrentVietnamMonth } from './utils/formatters';
 
 export default function App() {
-  const currentCalendarMonth = Math.min(getCurrentVietnamMonth(), 11);
-  const defaultCurrentMonth = currentCalendarMonth >= 1 && currentCalendarMonth <= 11 ? currentCalendarMonth : 10;
+  const currentCalendarMonth = Math.min(getCurrentVietnamMonth(), 12);
+  const defaultCurrentMonth = currentCalendarMonth >= 1 && currentCalendarMonth <= 12 ? currentCalendarMonth : 12;
 
   const [activeTab, setActiveTab] = useState<MonthTab>(() => {
     try {
+      const savedAnchor = localStorage.getItem('revenue_app_month_cal_anchor');
       const saved = localStorage.getItem('revenue_app_month_tab');
-      if (saved) {
+      if (saved && savedAnchor === String(currentCalendarMonth)) {
         if (saved === 'overview' || saved === 'q1' || saved === 'q2' || saved === 'q3' || saved === 'q4') return saved as MonthTab;
         const parsed = parseInt(saved, 10);
-        if (!isNaN(parsed) && parsed >= 1 && parsed <= 11) return parsed as MonthTab;
+        if (!isNaN(parsed) && parsed >= 1 && parsed <= 12) return parsed as MonthTab;
       }
     } catch {}
     return currentCalendarMonth as MonthTab;
@@ -57,6 +58,7 @@ export default function App() {
     setActiveTab(tab);
     try {
       localStorage.setItem('revenue_app_month_tab', String(tab));
+      localStorage.setItem('revenue_app_month_cal_anchor', String(Math.min(getCurrentVietnamMonth(), 12)));
     } catch {}
   };
 
