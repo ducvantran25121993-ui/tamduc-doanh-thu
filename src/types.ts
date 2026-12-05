@@ -6,6 +6,8 @@ export type DisplayUnit = 'full' | 'million' | 'billion';
 
 export type ThemeMode = 'light' | 'dark' | 'auto';
 
+export type UIStyle = 'glassy' | 'classic';
+
 export type ChartType = 'bar' | 'horizontalBar' | 'area';
 
 export interface FilterState {

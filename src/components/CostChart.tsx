@@ -8,12 +8,21 @@ import {
   Tooltip,
   ResponsiveContainer,
   Cell,
-  Legend,
+  LabelList,
+  ReferenceLine,
 } from 'recharts';
-import { Wallet, ArrowUpDown, BarChart2, LayoutList } from 'lucide-react';
+import { Wallet, ArrowUpDown, BarChart2, LayoutList, Hash } from 'lucide-react';
 import { RegionData } from '../data/revenueData';
 import { DisplayUnit } from '../types';
 import { formatVND, formatChartAxisVND, formatPercent } from '../utils/formatters';
+import {
+  GlassChartDefs,
+  GLASS_GRID_PROPS,
+  GLASS_AXIS_PROPS,
+  GLASS_CURSOR,
+  GLASS_BAR_BG,
+  formatCompactBarVND,
+} from './GlassChartPrimitives';
 
 interface CostChartProps {
   regions: RegionData[];
@@ -28,11 +37,11 @@ export const CostChart: React.FC<CostChartProps> = ({
 }) => {
   const [sortOrder, setSortOrder] = useState<'desc' | 'asc' | 'alpha'>('desc');
   const [isHorizontal, setIsHorizontal] = useState(false);
+  const [showLabels, setShowLabels] = useState(true);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  // Calculate total cost for percent calculation
   const totalCost = regions.reduce((acc, r) => acc + (r.costVAT || 0), 0);
 
-  // Prepare and sort data
   const chartData = [...regions]
     .map((r) => ({
       name: r.name,
@@ -47,32 +56,52 @@ export const CostChart: React.FC<CostChartProps> = ({
       return a.name.localeCompare(b.name);
     });
 
-  // Custom Tooltip
+  const nonZeroCosts = chartData.filter((d) => d.costVAT > 0);
+  const avgCost =
+    nonZeroCosts.length > 0
+      ? nonZeroCosts.reduce((sum, d) => sum + d.costVAT, 0) / nonZeroCosts.length
+      : 0;
+  const maxCost = Math.max(...chartData.map((d) => d.costVAT), 0);
+
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
+      const vsAvg = avgCost > 0 ? ((data.costVAT - avgCost) / avgCost) * 100 : 0;
       return (
-        <div className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl shadow-xl text-xs space-y-1.5 z-50 min-w-[200px]">
-          <p className="font-bold text-white text-sm border-b border-slate-800 pb-1 flex items-center justify-between">
+        <div className="bg-slate-900/95 backdrop-blur-xl border border-white/15 p-3.5 rounded-xl shadow-2xl text-xs space-y-1.5 z-50 min-w-[215px]">
+          <p className="font-bold text-white text-sm border-b border-slate-800 pb-1 flex items-center justify-between gap-3">
             <span>{data.name}</span>
             <span className="text-amber-400 font-semibold">{monthLabel}</span>
           </p>
           <div className="flex justify-between items-center text-slate-300 pt-1">
             <span className="text-amber-400 font-medium">Chi Phí (VAT):</span>
-            <span className="font-bold text-amber-300">
+            <span className="font-bold text-amber-300 tabular-nums">
               {formatVND(data.costVAT, displayUnit)}
             </span>
           </div>
           <div className="flex justify-between items-center text-slate-400">
             <span>Tỷ trọng chi phí:</span>
-            <span className="font-semibold text-slate-200">
+            <span className="font-semibold text-slate-200 tabular-nums">
               {formatPercent(data.sharePercent)}
             </span>
           </div>
+          {avgCost > 0 && (
+            <div className="flex justify-between items-center text-slate-400">
+              <span>So với TB hệ thống:</span>
+              <span
+                className={`font-semibold tabular-nums ${
+                  vsAvg > 0 ? 'text-amber-300' : 'text-emerald-400'
+                }`}
+              >
+                {vsAvg > 0 ? '+' : ''}
+                {vsAvg.toFixed(1)}%
+              </span>
+            </div>
+          )}
           {data.cpDichVu > 0 && (
             <div className="flex justify-between items-center text-slate-400 pt-1 border-t border-slate-800/80">
               <span>CP Dịch Vụ:</span>
-              <span className="font-medium text-slate-300">
+              <span className="font-medium text-slate-300 tabular-nums">
                 {formatVND(data.cpDichVu, displayUnit)}
               </span>
             </div>
@@ -95,17 +124,35 @@ export const CostChart: React.FC<CostChartProps> = ({
             <span>Chi Phí (VAT) Tháng Theo Từng Khu Vực</span>
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            {monthLabel} • Tổng chi phí toàn hệ thống:{' '}
+            {monthLabel} • Tổng chi phí:{' '}
             <strong className="text-amber-400">{formatVND(totalCost, displayUnit)}</strong>
+            {avgCost > 0 && (
+              <span className="text-slate-500 ml-1.5">
+                • TB: <strong className="text-slate-300">{formatVND(avgCost, displayUnit)}</strong>
+              </span>
+            )}
           </p>
         </div>
 
-        {/* Sort & Orientation buttons */}
+        {/* Controls */}
         <div className="flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setShowLabels((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
+              showLabels
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+            }`}
+            title="Bật/tắt hiển thị số trên đỉnh cột"
+          >
+            <Hash className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Số đỉnh cột</span>
+          </button>
+
           <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
             <button
               onClick={() => setIsHorizontal(false)}
-              className={`p-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all ${
+              className={`p-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
                 !isHorizontal
                   ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-white'
@@ -117,7 +164,7 @@ export const CostChart: React.FC<CostChartProps> = ({
             </button>
             <button
               onClick={() => setIsHorizontal(true)}
-              className={`p-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all ${
+              className={`p-1.5 rounded-lg text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
                 isHorizontal
                   ? 'bg-amber-500 text-slate-950 font-semibold shadow-sm'
                   : 'text-slate-400 hover:text-white'
@@ -136,7 +183,7 @@ export const CostChart: React.FC<CostChartProps> = ({
                   prev === 'desc' ? 'asc' : prev === 'asc' ? 'alpha' : 'desc'
                 )
               }
-              className="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white font-medium flex items-center gap-1.5"
+              className="px-2.5 py-1.5 rounded-lg text-xs text-slate-300 hover:text-white font-medium flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowUpDown className="w-3.5 h-3.5 text-amber-400" />
               <span>
@@ -152,70 +199,147 @@ export const CostChart: React.FC<CostChartProps> = ({
       </div>
 
       {/* Chart */}
-      <div className="h-[380px] w-full">
+      <div className="h-[385px] w-full">
         <ResponsiveContainer width="100%" height="100%">
           {isHorizontal ? (
             <BarChart
               layout="vertical"
               data={chartData}
-              margin={{ top: 10, right: 30, left: 60, bottom: 10 }}
+              margin={{ top: 10, right: 56, left: 60, bottom: 10 }}
+              onMouseLeave={() => setHoveredIndex(null)}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" horizontal={false} />
+              <GlassChartDefs idPrefix="cost-chart" />
+              <CartesianGrid {...GLASS_GRID_PROPS} horizontal={false} />
               <XAxis
                 type="number"
                 tickFormatter={formatChartAxisVND}
-                stroke="#94a3b8"
-                fontSize={11}
+                {...GLASS_AXIS_PROPS}
               />
               <YAxis
                 type="category"
                 dataKey="name"
-                stroke="#cbd5e1"
-                fontSize={11}
-                tickLine={false}
+                {...GLASS_AXIS_PROPS}
                 width={85}
               />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.05)' }} />
-              <Bar dataKey="costVAT" name="Chi Phí (VAT)" radius={[0, 6, 6, 0]}>
-                {chartData.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={index === 0 ? '#f59e0b' : '#d97706'}
-                    opacity={index === 0 ? 1 : 0.85}
+              <Tooltip content={<CustomTooltip />} cursor={GLASS_CURSOR} />
+              {avgCost > 0 && (
+                <ReferenceLine
+                  x={avgCost}
+                  stroke="#fbbf24"
+                  strokeOpacity={0.55}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: `TB ${formatCompactBarVND(avgCost)}`,
+                    position: 'top',
+                    fill: '#fbbf24',
+                  }}
+                />
+              )}
+              <Bar
+                dataKey="costVAT"
+                name="Chi Phí (VAT)"
+                radius={[0, 8, 8, 0]}
+                background={GLASS_BAR_BG}
+                maxBarSize={26}
+                onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                {chartData.map((entry, index) => {
+                  const isTop = entry.costVAT > 0 && entry.costVAT === maxCost;
+                  const isDimmed = hoveredIndex !== null && hoveredIndex !== index;
+                  return (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={
+                        isTop
+                          ? 'url(#cost-chart-amber-top-h)'
+                          : 'url(#cost-chart-amber-h)'
+                      }
+                      stroke={isTop ? '#fde68a' : 'rgba(251, 191, 36, 0.35)'}
+                      strokeWidth={isTop ? 1.25 : 0.6}
+                      fillOpacity={isDimmed ? 0.38 : 1}
+                      filter={hoveredIndex === index || isTop ? 'url(#cost-chart-glow)' : undefined}
+                    />
+                  );
+                })}
+                {showLabels && (
+                  <LabelList
+                    dataKey="costVAT"
+                    position="right"
+                    formatter={(val: any) => formatCompactBarVND(Number(val))}
                   />
-                ))}
+                )}
               </Bar>
             </BarChart>
           ) : (
             <BarChart
               data={chartData}
-              margin={{ top: 20, right: 10, left: 10, bottom: 45 }}
+              margin={{ top: 28, right: 12, left: 10, bottom: 45 }}
+              onMouseLeave={() => setHoveredIndex(null)}
             >
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
+              <GlassChartDefs idPrefix="cost-chart" />
+              <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
               <XAxis
                 dataKey="name"
-                stroke="#cbd5e1"
-                fontSize={11}
+                {...GLASS_AXIS_PROPS}
                 interval={0}
                 angle={-35}
                 textAnchor="end"
-                tickLine={false}
               />
               <YAxis
                 tickFormatter={formatChartAxisVND}
-                stroke="#94a3b8"
-                fontSize={11}
+                {...GLASS_AXIS_PROPS}
                 width={65}
               />
-              <Tooltip content={<CustomTooltip />} cursor={{ fill: 'rgba(255,255,255,0.05)' }} />
-              <Bar dataKey="costVAT" name="Chi Phí (VAT)" radius={[6, 6, 0, 0]}>
-                {chartData.map((entry, index) => (
-                  <Cell
-                    key={`cell-${index}`}
-                    fill={index === 0 ? '#f59e0b' : '#d97706'}
-                    opacity={index === 0 ? 1 : 0.85}
+              <Tooltip content={<CustomTooltip />} cursor={GLASS_CURSOR} />
+              {avgCost > 0 && (
+                <ReferenceLine
+                  y={avgCost}
+                  stroke="#fbbf24"
+                  strokeOpacity={0.55}
+                  strokeDasharray="4 4"
+                  label={{
+                    value: `TB ${formatCompactBarVND(avgCost)}`,
+                    position: 'insideTopRight',
+                    fill: '#fbbf24',
+                  }}
+                />
+              )}
+              <Bar
+                dataKey="costVAT"
+                name="Chi Phí (VAT)"
+                radius={[8, 8, 2, 2]}
+                background={GLASS_BAR_BG}
+                maxBarSize={42}
+                onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                {chartData.map((entry, index) => {
+                  const isTop = entry.costVAT > 0 && entry.costVAT === maxCost;
+                  const isDimmed = hoveredIndex !== null && hoveredIndex !== index;
+                  return (
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={
+                        isTop
+                          ? 'url(#cost-chart-amber-top-v)'
+                          : 'url(#cost-chart-amber-v)'
+                      }
+                      stroke={isTop ? '#fde68a' : 'rgba(251, 191, 36, 0.35)'}
+                      strokeWidth={isTop ? 1.25 : 0.6}
+                      fillOpacity={isDimmed ? 0.38 : 1}
+                      filter={hoveredIndex === index || isTop ? 'url(#cost-chart-glow)' : undefined}
+                    />
+                  );
+                })}
+                {showLabels && (
+                  <LabelList
+                    dataKey="costVAT"
+                    position="top"
+                    offset={6}
+                    formatter={(val: any) => formatCompactBarVND(Number(val))}
                   />
-                ))}
+                )}
               </Bar>
             </BarChart>
           )}

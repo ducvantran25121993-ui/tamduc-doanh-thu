@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   BarChart,
   Bar,
-  LineChart,
   Line,
   XAxis,
   YAxis,
@@ -11,22 +10,28 @@ import {
   Legend,
   ResponsiveContainer,
   ComposedChart,
+  Cell,
+  LabelList,
 } from 'recharts';
 import {
   Plane,
-  TrendingUp,
   DollarSign,
   Users,
-  Target,
-  BarChart3,
   Calendar,
-  CheckCircle2,
-  XCircle,
-  HelpCircle,
+  Hash,
 } from 'lucide-react';
 import { MonthDataset } from '../data/revenueData';
 import { DisplayUnit } from '../types';
 import { formatVND, formatChartAxisVND, formatPercent, isVietKieuRegion } from '../utils/formatters';
+import {
+  GlassChartDefs,
+  GLASS_GRID_PROPS,
+  GLASS_AXIS_PROPS,
+  GLASS_CURSOR,
+  GLASS_BAR_BG,
+  formatCompactBarVND,
+  formatCompactBarCount,
+} from './GlassChartPrimitives';
 
 interface VietKieuChartProps {
   monthlyData: MonthDataset[];
@@ -40,6 +45,8 @@ export const VietKieuChart: React.FC<VietKieuChartProps> = ({
   displayUnit,
 }) => {
   const [chartType, setChartType] = useState<'revenue' | 'data'>('revenue');
+  const [showLabels, setShowLabels] = useState<boolean>(true);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
   // Extract month-by-month data for Việt Kiều
   const vietKieuMonthly = monthlyData.map((m) => {
@@ -193,29 +200,44 @@ export const VietKieuChart: React.FC<VietKieuChartProps> = ({
         </div>
 
         {/* View Mode Switcher */}
-        <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700 self-start sm:self-auto">
+        <div className="flex items-center gap-2 flex-wrap self-start sm:self-auto">
           <button
-            onClick={() => setChartType('revenue')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              chartType === 'revenue'
-                ? 'bg-amber-500 text-slate-950 shadow-sm font-bold'
-                : 'text-slate-400 hover:text-white'
+            onClick={() => setShowLabels((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
+              showLabels
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
             }`}
+            title="Bật/tắt hiển thị số trên đỉnh cột"
           >
-            <DollarSign className="w-3.5 h-3.5" />
-            <span>Doanh Thu & Chi Phí</span>
+            <Hash className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Số đỉnh cột</span>
           </button>
-          <button
-            onClick={() => setChartType('data')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              chartType === 'data'
-                ? 'bg-amber-500 text-slate-950 shadow-sm font-bold'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            <span>Data & CP/Data</span>
-          </button>
+
+          <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
+            <button
+              onClick={() => setChartType('revenue')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                chartType === 'revenue'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm font-bold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <DollarSign className="w-3.5 h-3.5" />
+              <span>Doanh Thu &amp; Chi Phí</span>
+            </button>
+            <button
+              onClick={() => setChartType('data')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                chartType === 'data'
+                  ? 'bg-amber-500 text-slate-950 shadow-sm font-bold'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              <span>Data &amp; CP/Data</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -293,64 +315,175 @@ export const VietKieuChart: React.FC<VietKieuChartProps> = ({
       </div>
 
       {/* Interactive Main Chart */}
-      <div className="h-[320px] w-full pt-2">
+      <div className="h-[340px] w-full pt-2">
         <ResponsiveContainer width="100%" height="100%">
           {chartType === 'revenue' ? (
-            <ComposedChart data={vietKieuMonthly} margin={{ top: 15, right: 10, left: 10, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-              <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={11} tickLine={false} />
+            <ComposedChart
+              data={vietKieuMonthly}
+              margin={{ top: 26, right: 10, left: 10, bottom: 20 }}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              <GlassChartDefs idPrefix="vk-chart" />
+              <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+              <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
               <YAxis
                 yAxisId="left"
                 tickFormatter={formatChartAxisVND}
-                stroke="#94a3b8"
-                fontSize={11}
+                {...GLASS_AXIS_PROPS}
                 width={65}
               />
-              <Tooltip content={<CustomTooltip />} />
+              <Tooltip content={<CustomTooltip />} cursor={GLASS_CURSOR} />
               <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '12px', fontSize: '12px' }} />
               <Bar
                 yAxisId="left"
                 dataKey="revenue"
                 name="Doanh Thu Việt Kiều"
-                fill="#10b981"
-                radius={[6, 6, 0, 0]}
-              />
+                radius={[7, 7, 2, 2]}
+                background={GLASS_BAR_BG}
+                maxBarSize={26}
+                onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                {vietKieuMonthly.map((entry, idx) => {
+                  const isActive = activeMonth === entry.monthNum;
+                  const isDimmed = hoveredIndex !== null && hoveredIndex !== idx;
+                  return (
+                    <Cell
+                      key={`vk-rev-${entry.monthNum}`}
+                      fill={isActive ? 'url(#vk-chart-emerald-top-v)' : 'url(#vk-chart-emerald-v)'}
+                      stroke={isActive ? '#a7f3d0' : 'rgba(52, 211, 153, 0.35)'}
+                      strokeWidth={isActive ? 1.4 : 0.7}
+                      fillOpacity={isDimmed ? 0.38 : 1}
+                      filter={hoveredIndex === idx || isActive ? 'url(#vk-chart-glow)' : undefined}
+                    />
+                  );
+                })}
+                {showLabels && (
+                  <LabelList
+                    dataKey="revenue"
+                    position="top"
+                    offset={5}
+                    formatter={(val: any) => formatCompactBarVND(Number(val))}
+                  />
+                )}
+              </Bar>
               <Bar
                 yAxisId="left"
                 dataKey="costVAT"
                 name="Chi Phí (VAT)"
-                fill="#f59e0b"
-                radius={[6, 6, 0, 0]}
-              />
+                radius={[7, 7, 2, 2]}
+                background={GLASS_BAR_BG}
+                maxBarSize={26}
+                onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                {vietKieuMonthly.map((entry, idx) => {
+                  const isActive = activeMonth === entry.monthNum;
+                  const isDimmed = hoveredIndex !== null && hoveredIndex !== idx;
+                  return (
+                    <Cell
+                      key={`vk-cost-${entry.monthNum}`}
+                      fill={isActive ? 'url(#vk-chart-amber-top-v)' : 'url(#vk-chart-amber-v)'}
+                      stroke={isActive ? '#fde68a' : 'rgba(251, 191, 36, 0.35)'}
+                      strokeWidth={isActive ? 1.4 : 0.7}
+                      fillOpacity={isDimmed ? 0.38 : 1}
+                    />
+                  );
+                })}
+                {showLabels && (
+                  <LabelList
+                    dataKey="costVAT"
+                    position="top"
+                    offset={5}
+                    formatter={(val: any) => formatCompactBarVND(Number(val))}
+                  />
+                )}
+              </Bar>
               <Line
                 yAxisId="left"
                 type="monotone"
                 dataKey="profit"
                 name="Lợi Nhuận"
-                stroke="#3b82f6"
-                strokeWidth={3}
-                dot={{ r: 4, fill: '#3b82f6' }}
+                stroke="#60a5fa"
+                strokeWidth={2.75}
+                dot={{ r: 3.5, fill: '#60a5fa', stroke: '#0f172a', strokeWidth: 1.5 }}
+                activeDot={{ r: 5.5, fill: '#93c5fd', stroke: '#ffffff', strokeWidth: 2 }}
               />
             </ComposedChart>
           ) : (
-            <BarChart data={vietKieuMonthly} margin={{ top: 15, right: 10, left: 10, bottom: 20 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-              <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={11} tickLine={false} />
-              <YAxis stroke="#94a3b8" fontSize={11} width={50} />
-              <Tooltip content={<CustomTooltip />} />
+            <BarChart
+              data={vietKieuMonthly}
+              margin={{ top: 26, right: 10, left: 10, bottom: 20 }}
+              onMouseLeave={() => setHoveredIndex(null)}
+            >
+              <GlassChartDefs idPrefix="vk-data-chart" />
+              <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+              <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
+              <YAxis {...GLASS_AXIS_PROPS} width={50} />
+              <Tooltip content={<CustomTooltip />} cursor={GLASS_CURSOR} />
               <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '12px', fontSize: '12px' }} />
               <Bar
                 dataKey="dataDichVu"
                 name="Data Dịch Vụ"
-                fill="#06b6d4"
-                radius={[4, 4, 0, 0]}
-              />
+                radius={[7, 7, 2, 2]}
+                background={GLASS_BAR_BG}
+                maxBarSize={26}
+                onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                {vietKieuMonthly.map((entry, idx) => {
+                  const isActive = activeMonth === entry.monthNum;
+                  const isDimmed = hoveredIndex !== null && hoveredIndex !== idx;
+                  return (
+                    <Cell
+                      key={`vk-dv-${entry.monthNum}`}
+                      fill="url(#vk-data-chart-cyan-v)"
+                      stroke={isActive ? '#a5f3fc' : 'rgba(34, 211, 238, 0.35)'}
+                      strokeWidth={isActive ? 1.4 : 0.7}
+                      fillOpacity={isDimmed ? 0.38 : 1}
+                    />
+                  );
+                })}
+                {showLabels && (
+                  <LabelList
+                    dataKey="dataDichVu"
+                    position="top"
+                    offset={5}
+                    formatter={(val: any) => formatCompactBarCount(Number(val))}
+                  />
+                )}
+              </Bar>
               <Bar
                 dataKey="dataChatLuong"
                 name="Data CL (Chất Lượng)"
-                fill="#10b981"
-                radius={[4, 4, 0, 0]}
-              />
+                radius={[7, 7, 2, 2]}
+                background={GLASS_BAR_BG}
+                maxBarSize={26}
+                onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                {vietKieuMonthly.map((entry, idx) => {
+                  const isActive = activeMonth === entry.monthNum;
+                  const isDimmed = hoveredIndex !== null && hoveredIndex !== idx;
+                  return (
+                    <Cell
+                      key={`vk-cl-${entry.monthNum}`}
+                      fill={isActive ? 'url(#vk-data-chart-emerald-top-v)' : 'url(#vk-data-chart-emerald-v)'}
+                      stroke={isActive ? '#a7f3d0' : 'rgba(52, 211, 153, 0.35)'}
+                      strokeWidth={isActive ? 1.4 : 0.7}
+                      fillOpacity={isDimmed ? 0.38 : 1}
+                    />
+                  );
+                })}
+                {showLabels && (
+                  <LabelList
+                    dataKey="dataChatLuong"
+                    position="top"
+                    offset={5}
+                    formatter={(val: any) => formatCompactBarCount(Number(val))}
+                  />
+                )}
+              </Bar>
             </BarChart>
           )}
         </ResponsiveContainer>

@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import { MONTHLY_DATA, MonthDataset } from './data/revenueData';
-import { MonthTab, DisplayUnit } from './types';
+import { MonthTab, DisplayUnit, UIStyle } from './types';
 import { KPISummary } from './components/KPISummary';
 import { CostChart } from './components/CostChart';
 import { RevenueChart } from './components/RevenueChart';
@@ -29,6 +29,7 @@ import {
   Sun,
   Moon,
   Zap,
+  Layers,
 } from 'lucide-react';
 import {
   fetchGoogleSheetData,
@@ -63,16 +64,59 @@ export default function App() {
   };
 
   const [displayUnit, setDisplayUnit] = useState<DisplayUnit>('full');
-  const [themeMode, setThemeMode] = useState<'dark' | 'light'>('dark');
+  const [themeMode, setThemeMode] = useState<'dark' | 'light'>(() => {
+    try {
+      return localStorage.getItem('revenue_app_theme_mode') === 'light' ? 'light' : 'dark';
+    } catch {
+      return 'dark';
+    }
+  });
+  const [uiStyle, setUiStyle] = useState<UIStyle>(() => {
+    try {
+      return localStorage.getItem('dashboard_ui_style') === 'classic' ? 'classic' : 'glassy';
+    } catch {
+      return 'glassy';
+    }
+  });
 
-  const toggleTheme = () => {
-    const next = themeMode === 'dark' ? 'light' : 'dark';
-    setThemeMode(next);
-    if (next === 'light') {
+  useEffect(() => {
+    if (themeMode === 'light') {
       document.documentElement.classList.add('theme-light');
+      document.documentElement.classList.remove('theme-dark', 'dark');
+      document.body.classList.add('theme-light');
+      document.body.classList.remove('theme-dark', 'dark');
     } else {
       document.documentElement.classList.remove('theme-light');
+      document.documentElement.classList.add('theme-dark', 'dark');
+      document.body.classList.remove('theme-light');
+      document.body.classList.add('theme-dark', 'dark');
     }
+    try {
+      localStorage.setItem('revenue_app_theme_mode', themeMode);
+    } catch {}
+  }, [themeMode]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-ui-style', uiStyle);
+    document.body.setAttribute('data-ui-style', uiStyle);
+    if (uiStyle === 'glassy') {
+      document.documentElement.classList.add('ui-glassy-v2');
+      document.body.classList.add('ui-glassy-v2');
+    } else {
+      document.documentElement.classList.remove('ui-glassy-v2');
+      document.body.classList.remove('ui-glassy-v2');
+    }
+    try {
+      localStorage.setItem('dashboard_ui_style', uiStyle);
+    } catch {}
+  }, [uiStyle]);
+
+  const toggleTheme = () => {
+    setThemeMode((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  };
+
+  const toggleUIStyle = () => {
+    setUiStyle((prev) => (prev === 'glassy' ? 'classic' : 'glassy'));
   };
 
   // Google Sheet live synchronization state
@@ -137,10 +181,12 @@ export default function App() {
   const currentMonthNum = typeof activeTab === 'number' ? activeTab : defaultCurrentMonth;
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 font-sans antialiased selection:bg-blue-500 selection:text-white flex flex-col">
+    <div id="dashboard-root-container" className="relative min-h-screen bg-slate-950 text-slate-100 font-sans antialiased selection:bg-blue-500 selection:text-white flex flex-col">
+      {uiStyle === 'glassy' && <div className="glassy-ambient-bg" aria-hidden="true" />}
       {/* Top Header */}
       <header className="bg-slate-900/90 backdrop-blur-xl border-b border-slate-800 text-white sticky top-0 z-40 shadow-lg">
-        <div className="max-w-[1650px] mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between gap-4">
+        <div className="max-w-[1650px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-1.5">
+          <div className="flex items-center justify-between gap-4 pb-2.5 border-b border-slate-800/80">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-cyan-500/25 ring-1 ring-cyan-400/40">
               <Zap className="w-5 h-5 text-white" />
@@ -190,27 +236,47 @@ export default function App() {
               </button>
             </div>
 
+            {/* UI Style Toggle Button (Glassy v2 <-> Classic) */}
+            <button
+              onClick={toggleUIStyle}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                uiStyle === 'glassy'
+                  ? 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25 shadow-sm'
+                  : 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-700'
+              }`}
+              title={
+                uiStyle === 'glassy'
+                  ? 'Đang bật giao diện Glassy Dashboard v2 (Bấm để về giao diện Chuẩn Gốc)'
+                  : 'Đang dùng giao diện Chuẩn Gốc (Bấm để bật Glassy Dashboard v2)'
+              }
+            >
+              <Layers className="w-3.5 h-3.5 text-cyan-400" />
+              <span className="hidden sm:inline">{uiStyle === 'glassy' ? 'Glassy v2' : 'Chuẩn'}</span>
+            </button>
+
             {/* Theme Toggle Button */}
             <button
               onClick={toggleTheme}
-              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors"
+              className="p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700/80 transition-colors cursor-pointer"
               title={themeMode === 'dark' ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}
             >
               {themeMode === 'dark' ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-blue-400" />}
             </button>
           </div>
+          </div>
+
+          {/* Month Navigation Tabs (đứng im cố định cùng header khi cuộn) */}
+          <MonthNavigation
+            activeTab={activeTab}
+            onSelectTab={handleSelectMonthTab}
+            monthlyData={monthlyDatasets}
+            displayUnit={displayUnit}
+          />
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-[1650px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-        {/* Month Navigation Tabs */}
-        <MonthNavigation
-          activeTab={activeTab}
-          onSelectTab={handleSelectMonthTab}
-          monthlyData={monthlyDatasets}
-          displayUnit={displayUnit}
-        />
+      <main className="relative z-10 flex-1 max-w-[1650px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
 
         {/* Live Sheet Status Banner */}
         <SheetStatusBanner
@@ -331,7 +397,7 @@ export default function App() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-slate-900 bg-slate-950 py-6 text-center text-xs text-slate-500 mt-auto">
+      <footer className="relative z-10 border-t border-slate-900 bg-slate-950 py-6 text-center text-xs text-slate-500 mt-auto">
         <div className="max-w-[1650px] mx-auto px-4 flex flex-col sm:flex-row items-center justify-between gap-2">
           <p className="text-slate-400 font-medium">Báo Cáo Doanh Thu Chuyên Biệt — Hệ Thống Nha Khoa Tâm Đức Smile</p>
           <p className="text-slate-600">© 2026 Team Google Ads. Tài Liệu Bảo Mật - Lưu Hành Nội Bộ</p>

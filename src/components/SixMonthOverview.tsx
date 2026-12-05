@@ -15,6 +15,7 @@ import {
   Tooltip,
   Legend,
   ResponsiveContainer,
+  LabelList,
 } from 'recharts';
 import {
   TrendingUp,
@@ -23,21 +24,26 @@ import {
   BarChart2,
   BarChart3,
   LineChart as LineIcon,
-  Zap,
   CheckCircle2,
   XCircle,
   Target,
   Users,
   Layers,
   PieChart as PieIcon,
-  Activity,
-  DollarSign,
 } from 'lucide-react';
 import { MONTHLY_DATA, MonthDataset } from '../data/revenueData';
 import { DailyRecord } from '../services/googleSheetsService';
 import { DisplayUnit } from '../types';
 import { formatVND, formatChartAxisVND, formatPercent, isVietKieuRegion } from '../utils/formatters';
 import { VietKieuChart } from './VietKieuChart';
+import {
+  GlassChartDefs,
+  GLASS_GRID_PROPS,
+  GLASS_AXIS_PROPS,
+  GLASS_CURSOR,
+  GLASS_BAR_BG,
+  formatCompactBarCount,
+} from './GlassChartPrimitives';
 
 interface SixMonthOverviewProps {
   displayUnit: DisplayUnit;
@@ -96,6 +102,8 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
   const [dataTab, setDataTab] = useState<'month' | 'region'>('month');
   const [monthlyServiceMetric, setMonthlyServiceMetric] = useState<'data' | 'cp'>('data');
   const [monthlyServiceChartType, setMonthlyServiceChartType] = useState<'line' | 'bar' | 'area'>('line');
+  const [hoveredOverviewDataIdx, setHoveredOverviewDataIdx] = useState<number | null>(null);
+  const [hoveredSvcBarIdx, setHoveredSvcBarIdx] = useState<number | null>(null);
 
   // Extract list of unique regions across all months
   const allRegions = Array.from(
@@ -573,9 +581,9 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                   <stop offset="95%" stopColor="#f59e0b" stopOpacity={0.0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-              <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={12} tickLine={false} />
-              <YAxis tickFormatter={formatChartAxisVND} stroke="#94a3b8" fontSize={11} width={65} />
+              <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+              <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
+              <YAxis tickFormatter={formatChartAxisVND} {...GLASS_AXIS_PROPS} width={65} />
               <Tooltip content={<CustomTooltip />} />
               <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '15px' }} />
               <Area
@@ -686,11 +694,10 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
           <ResponsiveContainer width="100%" height="100%">
             {monthlyServiceChartType === 'line' ? (
               <LineChart data={monthlyServiceTrends} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={12} tickLine={false} />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
                 <YAxis
-                  stroke="#94a3b8"
-                  fontSize={11}
+                  {...GLASS_AXIS_PROPS}
                   width={monthlyServiceMetric === 'cp' ? 65 : 45}
                   tickFormatter={(v) => {
                     if (monthlyServiceMetric === 'cp') {
@@ -725,11 +732,10 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
               </LineChart>
             ) : monthlyServiceChartType === 'area' ? (
               <AreaChart data={monthlyServiceTrends} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={12} tickLine={false} />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
                 <YAxis
-                  stroke="#94a3b8"
-                  fontSize={11}
+                  {...GLASS_AXIS_PROPS}
                   width={monthlyServiceMetric === 'cp' ? 65 : 45}
                   tickFormatter={(v) => {
                     if (monthlyServiceMetric === 'cp') {
@@ -764,11 +770,17 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
               </AreaChart>
             ) : (
               <BarChart data={monthlyServiceTrends} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={12} tickLine={false} />
+                <GlassChartDefs
+                  idPrefix="ov-svc-stack"
+                  customColors={sortedOverviewServices.map((svc, idx) => ({
+                    id: `svc-${idx}`,
+                    color: getOverviewServiceColor(svc, idx),
+                  }))}
+                />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
                 <YAxis
-                  stroke="#94a3b8"
-                  fontSize={11}
+                  {...GLASS_AXIS_PROPS}
                   width={monthlyServiceMetric === 'cp' ? 65 : 45}
                   tickFormatter={(v) => {
                     if (monthlyServiceMetric === 'cp') {
@@ -777,7 +789,7 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                     return v.toLocaleString('vi-VN');
                   }}
                 />
-                <Tooltip content={<MonthlyServiceTooltip />} />
+                <Tooltip content={<MonthlyServiceTooltip />} cursor={GLASS_CURSOR} />
                 <Legend
                   verticalAlign="top"
                   align="center"
@@ -785,7 +797,6 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                   wrapperStyle={{ fontSize: '12px', color: '#cbd5e1', paddingBottom: '10px' }}
                 />
                 {sortedOverviewServices.map((svc, idx) => {
-                  const color = getOverviewServiceColor(svc, idx);
                   const dataKey = monthlyServiceMetric === 'data' ? `data_${svc}` : `cp_${svc}`;
                   return (
                     <Bar
@@ -793,8 +804,8 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                       stackId="1"
                       dataKey={dataKey}
                       name={svc}
-                      fill={color}
-                      radius={idx === sortedOverviewServices.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
+                      fill={`url(#ov-svc-stack-custom-svc-${idx}-v)`}
+                      radius={idx === sortedOverviewServices.length - 1 ? [6, 6, 0, 0] : [0, 0, 0, 0]}
                     />
                   );
                 })}
@@ -886,27 +897,33 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
           <div className="h-[320px] w-full">
             <ResponsiveContainer width="100%" height="100%">
               {dataTab === 'month' ? (
-                <BarChart data={monthlyTotalData} margin={{ top: 20, right: 10, left: 10, bottom: 20 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                  <XAxis dataKey="monthLabel" stroke="#cbd5e1" fontSize={11} tickLine={false} />
-                  <YAxis stroke="#94a3b8" fontSize={11} width={45} />
+                <BarChart
+                  data={monthlyTotalData}
+                  margin={{ top: 26, right: 10, left: 10, bottom: 20 }}
+                  onMouseLeave={() => setHoveredOverviewDataIdx(null)}
+                >
+                  <GlassChartDefs idPrefix="ov-data-m" />
+                  <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                  <XAxis dataKey="monthLabel" {...GLASS_AXIS_PROPS} />
+                  <YAxis {...GLASS_AXIS_PROPS} width={45} />
                   <Tooltip
+                    cursor={GLASS_CURSOR}
                     content={({ active, payload, label }: any) => {
                       if (active && payload && payload.length) {
                         const dSvc = payload.find((p: any) => p.dataKey === 'dataDichVu')?.value || 0;
                         const dCL = payload.find((p: any) => p.dataKey === 'dataChatLuong')?.value || 0;
                         const pct = dSvc > 0 ? (dCL / dSvc) * 100 : 0;
                         return (
-                          <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-xl text-xs space-y-1 z-50">
+                          <div className="bg-slate-900/95 backdrop-blur-xl border border-white/15 p-3 rounded-xl shadow-2xl text-xs space-y-1 z-50">
                             <p className="font-bold text-white border-b border-slate-800 pb-1">{label}</p>
                             <p className="text-cyan-400 font-semibold flex justify-between gap-4">
-                              <span>Data Dịch Vụ:</span> <span>{Number(dSvc).toLocaleString('vi-VN')}</span>
+                              <span>Data Dịch Vụ:</span> <span className="tabular-nums">{Number(dSvc).toLocaleString('vi-VN')}</span>
                             </p>
                             <p className="text-emerald-400 font-semibold flex justify-between gap-4">
-                              <span>Data CL:</span> <span>{Number(dCL).toLocaleString('vi-VN')}</span>
+                              <span>Data CL:</span> <span className="tabular-nums">{Number(dCL).toLocaleString('vi-VN')}</span>
                             </p>
                             <p className="text-slate-300 text-[11px] pt-1 border-t border-slate-800 flex justify-between gap-4">
-                              <span>Tỷ Lệ Chất Lượng:</span> <span className="font-bold text-emerald-400">{formatPercent(pct)}</span>
+                              <span>Tỷ Lệ Chất Lượng:</span> <span className="font-bold text-emerald-400 tabular-nums">{formatPercent(pct)}</span>
                             </p>
                           </div>
                         );
@@ -914,35 +931,86 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                       return null;
                     }}
                   />
-                  <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '10px' }} />
-                  <Bar dataKey="dataDichVu" name="Data Dịch Vụ" fill="#06b6d4" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="dataChatLuong" name="Data CL (Chất Lượng)" fill="#10b981" radius={[4, 4, 0, 0]} />
+                  <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '10px', fontSize: '12px' }} />
+                  <Bar
+                    dataKey="dataDichVu"
+                    name="Data Dịch Vụ"
+                    radius={[7, 7, 2, 2]}
+                    background={GLASS_BAR_BG}
+                    maxBarSize={24}
+                    onMouseEnter={(_, idx) => setHoveredOverviewDataIdx(idx)}
+                    onMouseLeave={() => setHoveredOverviewDataIdx(null)}
+                  >
+                    {monthlyTotalData.map((_, idx) => (
+                      <Cell
+                        key={`om-dv-${idx}`}
+                        fill="url(#ov-data-m-cyan-v)"
+                        stroke="rgba(34, 211, 238, 0.35)"
+                        strokeWidth={0.6}
+                        fillOpacity={hoveredOverviewDataIdx !== null && hoveredOverviewDataIdx !== idx ? 0.38 : 1}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="dataDichVu"
+                      position="top"
+                      offset={4}
+                      formatter={(val: any) => formatCompactBarCount(Number(val))}
+                    />
+                  </Bar>
+                  <Bar
+                    dataKey="dataChatLuong"
+                    name="Data CL (Chất Lượng)"
+                    radius={[7, 7, 2, 2]}
+                    background={GLASS_BAR_BG}
+                    maxBarSize={24}
+                    onMouseEnter={(_, idx) => setHoveredOverviewDataIdx(idx)}
+                    onMouseLeave={() => setHoveredOverviewDataIdx(null)}
+                  >
+                    {monthlyTotalData.map((_, idx) => (
+                      <Cell
+                        key={`om-cl-${idx}`}
+                        fill="url(#ov-data-m-emerald-v)"
+                        stroke="rgba(52, 211, 153, 0.35)"
+                        strokeWidth={0.6}
+                        fillOpacity={hoveredOverviewDataIdx !== null && hoveredOverviewDataIdx !== idx ? 0.38 : 1}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="dataChatLuong"
+                      position="top"
+                      offset={4}
+                      formatter={(val: any) => formatCompactBarCount(Number(val))}
+                    />
+                  </Bar>
                 </BarChart>
               ) : (
                 <BarChart
                   layout="vertical"
                   data={regionDataList}
-                  margin={{ top: 10, right: 20, left: 50, bottom: 10 }}
+                  margin={{ top: 10, right: 44, left: 50, bottom: 10 }}
+                  onMouseLeave={() => setHoveredOverviewDataIdx(null)}
                 >
-                  <CartesianGrid strokeDasharray="3 3" stroke="#334155" horizontal={false} />
-                  <XAxis type="number" stroke="#94a3b8" fontSize={11} />
-                  <YAxis type="category" dataKey="name" stroke="#cbd5e1" fontSize={11} width={80} tickLine={false} />
+                  <GlassChartDefs idPrefix="ov-data-r" />
+                  <CartesianGrid {...GLASS_GRID_PROPS} horizontal={false} />
+                  <XAxis type="number" {...GLASS_AXIS_PROPS} />
+                  <YAxis type="category" dataKey="name" {...GLASS_AXIS_PROPS} width={80} />
                   <Tooltip
+                    cursor={GLASS_CURSOR}
                     content={({ active, payload }: any) => {
                       if (active && payload && payload.length) {
                         const data = payload[0].payload;
                         const pct = data.dataDichVu > 0 ? (data.dataChatLuong / data.dataDichVu) * 100 : 0;
                         return (
-                          <div className="bg-slate-900 border border-slate-700 p-3 rounded-xl shadow-xl text-xs space-y-1 z-50">
+                          <div className="bg-slate-900/95 backdrop-blur-xl border border-white/15 p-3 rounded-xl shadow-2xl text-xs space-y-1 z-50">
                             <p className="font-bold text-white border-b border-slate-800 pb-1">{data.name}</p>
                             <p className="text-cyan-400 font-semibold flex justify-between gap-4">
-                              <span>Data Dịch Vụ:</span> <span>{Number(data.dataDichVu).toLocaleString('vi-VN')}</span>
+                              <span>Data Dịch Vụ:</span> <span className="tabular-nums">{Number(data.dataDichVu).toLocaleString('vi-VN')}</span>
                             </p>
                             <p className="text-emerald-400 font-semibold flex justify-between gap-4">
-                              <span>Data CL:</span> <span>{Number(data.dataChatLuong).toLocaleString('vi-VN')}</span>
+                              <span>Data CL:</span> <span className="tabular-nums">{Number(data.dataChatLuong).toLocaleString('vi-VN')}</span>
                             </p>
                             <p className="text-slate-300 text-[11px] pt-1 border-t border-slate-800 flex justify-between gap-4">
-                              <span>Tỷ Lệ Chất Lượng:</span> <span className="font-bold text-emerald-400">{formatPercent(pct)}</span>
+                              <span>Tỷ Lệ Chất Lượng:</span> <span className="font-bold text-emerald-400 tabular-nums">{formatPercent(pct)}</span>
                             </p>
                           </div>
                         );
@@ -950,9 +1018,55 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                       return null;
                     }}
                   />
-                  <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '10px' }} />
-                  <Bar dataKey="dataDichVu" name="Data Dịch Vụ" fill="#0891b2" radius={[0, 4, 4, 0]} />
-                  <Bar dataKey="dataChatLuong" name="Data CL" fill="#10b981" radius={[0, 4, 4, 0]} />
+                  <Legend verticalAlign="top" align="right" wrapperStyle={{ paddingBottom: '10px', fontSize: '12px' }} />
+                  <Bar
+                    dataKey="dataDichVu"
+                    name="Data Dịch Vụ"
+                    radius={[0, 6, 6, 0]}
+                    background={GLASS_BAR_BG}
+                    maxBarSize={16}
+                    onMouseEnter={(_, idx) => setHoveredOverviewDataIdx(idx)}
+                    onMouseLeave={() => setHoveredOverviewDataIdx(null)}
+                  >
+                    {regionDataList.map((_, idx) => (
+                      <Cell
+                        key={`or-dv-${idx}`}
+                        fill="url(#ov-data-r-cyan-h)"
+                        stroke="rgba(34, 211, 238, 0.35)"
+                        strokeWidth={0.6}
+                        fillOpacity={hoveredOverviewDataIdx !== null && hoveredOverviewDataIdx !== idx ? 0.38 : 1}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="dataDichVu"
+                      position="right"
+                      formatter={(val: any) => formatCompactBarCount(Number(val))}
+                    />
+                  </Bar>
+                  <Bar
+                    dataKey="dataChatLuong"
+                    name="Data CL"
+                    radius={[0, 6, 6, 0]}
+                    background={GLASS_BAR_BG}
+                    maxBarSize={16}
+                    onMouseEnter={(_, idx) => setHoveredOverviewDataIdx(idx)}
+                    onMouseLeave={() => setHoveredOverviewDataIdx(null)}
+                  >
+                    {regionDataList.map((_, idx) => (
+                      <Cell
+                        key={`or-cl-${idx}`}
+                        fill="url(#ov-data-r-emerald-h)"
+                        stroke="rgba(52, 211, 153, 0.35)"
+                        strokeWidth={0.6}
+                        fillOpacity={hoveredOverviewDataIdx !== null && hoveredOverviewDataIdx !== idx ? 0.38 : 1}
+                      />
+                    ))}
+                    <LabelList
+                      dataKey="dataChatLuong"
+                      position="right"
+                      formatter={(val: any) => formatCompactBarCount(Number(val))}
+                    />
+                  </Bar>
                 </BarChart>
               )}
             </ResponsiveContainer>
@@ -1021,15 +1135,52 @@ export const SixMonthOverview: React.FC<SixMonthOverviewProps> = ({
                     <Tooltip content={<ServiceTooltip />} />
                   </PieChart>
                 ) : (
-                  <BarChart data={serviceDataList} margin={{ top: 10, right: 10, left: 10, bottom: 20 }}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                    <XAxis dataKey="name" stroke="#cbd5e1" fontSize={11} tickLine={false} />
-                    <YAxis stroke="#94a3b8" fontSize={11} width={45} />
-                    <Tooltip content={<ServiceTooltip />} />
-                    <Bar dataKey="totalData" name="Data Dịch Vụ" radius={[6, 6, 0, 0]}>
-                      {serviceDataList.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={entry.color} />
-                      ))}
+                  <BarChart
+                    data={serviceDataList}
+                    margin={{ top: 24, right: 10, left: 10, bottom: 20 }}
+                    onMouseLeave={() => setHoveredSvcBarIdx(null)}
+                  >
+                    <GlassChartDefs
+                      idPrefix="ov-svc-tot"
+                      customColors={serviceDataList.map((d, idx) => ({
+                        id: `s-${idx}`,
+                        color: d.color,
+                      }))}
+                    />
+                    <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                    <XAxis dataKey="name" {...GLASS_AXIS_PROPS} />
+                    <YAxis {...GLASS_AXIS_PROPS} width={45} />
+                    <Tooltip content={<ServiceTooltip />} cursor={GLASS_CURSOR} />
+                    <Bar
+                      dataKey="totalData"
+                      name="Data Dịch Vụ"
+                      radius={[8, 8, 2, 2]}
+                      background={GLASS_BAR_BG}
+                      maxBarSize={42}
+                      onMouseEnter={(_, idx) => setHoveredSvcBarIdx(idx)}
+                      onMouseLeave={() => setHoveredSvcBarIdx(null)}
+                    >
+                      {serviceDataList.map((entry, index) => {
+                        const isTop = index === 0 && entry.totalData > 0;
+                        const isDimmed = hoveredSvcBarIdx !== null && hoveredSvcBarIdx !== index;
+                        return (
+                          <Cell
+                            key={`cell-${index}`}
+                            fill={`url(#ov-svc-tot-custom-s-${index}-v)`}
+                            stroke={entry.color}
+                            strokeOpacity={isTop ? 0.9 : 0.45}
+                            strokeWidth={isTop ? 1.25 : 0.7}
+                            fillOpacity={isDimmed ? 0.38 : 1}
+                            filter={hoveredSvcBarIdx === index || isTop ? 'url(#ov-svc-tot-glow)' : undefined}
+                          />
+                        );
+                      })}
+                      <LabelList
+                        dataKey="totalData"
+                        position="top"
+                        offset={5}
+                        formatter={(val: any) => formatCompactBarCount(Number(val))}
+                      />
                     </Bar>
                   </BarChart>
                 )}

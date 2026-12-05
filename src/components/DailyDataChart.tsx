@@ -18,6 +18,13 @@ import { DailyRecord } from '../services/googleSheetsService';
 import { RegionData } from '../data/revenueData';
 import { formatVND } from '../utils/formatters';
 import { parseCustomRange } from '../utils/quarterAggregator';
+import {
+  GlassChartDefs,
+  GLASS_GRID_PROPS,
+  GLASS_AXIS_PROPS,
+  GLASS_CURSOR,
+  GLASS_BAR_BG,
+} from './GlassChartPrimitives';
 
 interface DailyDataChartProps {
   dailyRecords: DailyRecord[];
@@ -802,11 +809,10 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
           <ResponsiveContainer width="100%" height="100%">
             {chartType === 'line' ? (
               <LineChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="dateStr" stroke="#cbd5e1" fontSize={11} tickLine={false} />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="dateStr" {...GLASS_AXIS_PROPS} />
                 <YAxis
-                  stroke="#94a3b8"
-                  fontSize={11}
+                  {...GLASS_AXIS_PROPS}
                   width={metric === 'budgetVnd' ? 65 : 45}
                   tickFormatter={(v) => {
                     if (metric === 'budgetVnd') {
@@ -859,11 +865,10 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
               </LineChart>
             ) : chartType === 'area' ? (
               <AreaChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="dateStr" stroke="#cbd5e1" fontSize={11} tickLine={false} />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="dateStr" {...GLASS_AXIS_PROPS} />
                 <YAxis
-                  stroke="#94a3b8"
-                  fontSize={11}
+                  {...GLASS_AXIS_PROPS}
                   width={metric === 'budgetVnd' ? 65 : 45}
                   tickFormatter={(v) => {
                     if (metric === 'budgetVnd') {
@@ -916,11 +921,23 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
               </AreaChart>
             ) : (
               <BarChart data={chartData} margin={{ top: 10, right: 10, left: 0, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="dateStr" stroke="#cbd5e1" fontSize={11} tickLine={false} />
+                <GlassChartDefs
+                  idPrefix="daily-bar"
+                  customColors={[
+                    ...uniqueServices.map((svc, idx) => ({
+                      id: `svc-${idx}`,
+                      color: getServiceColor(svc, idx),
+                    })),
+                    {
+                      id: 'selected',
+                      color: getServiceColor(selectedService),
+                    },
+                  ]}
+                />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="dateStr" {...GLASS_AXIS_PROPS} />
                 <YAxis
-                  stroke="#94a3b8"
-                  fontSize={11}
+                  {...GLASS_AXIS_PROPS}
                   width={metric === 'budgetVnd' ? 65 : 45}
                   tickFormatter={(v) => {
                     if (metric === 'budgetVnd') {
@@ -932,7 +949,7 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
                     return v.toLocaleString('vi-VN');
                   }}
                 />
-                <Tooltip content={<CustomTooltip />} />
+                <Tooltip content={<CustomTooltip />} cursor={GLASS_CURSOR} />
                 <Legend
                   verticalAlign="top"
                   height={36}
@@ -940,7 +957,6 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
                 />
                 {selectedService === 'all' ? (
                   uniqueServices.map((svc, idx) => {
-                    const color = getServiceColor(svc, idx);
                     const dataKey =
                       metric === 'leadTho'
                         ? `svc_lead_${svc}`
@@ -953,7 +969,8 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
                         stackId="1"
                         dataKey={dataKey}
                         name={svc}
-                        fill={color}
+                        fill={`url(#daily-bar-custom-svc-${idx}-v)`}
+                        radius={idx === uniqueServices.length - 1 ? [6, 6, 0, 0] : [0, 0, 0, 0]}
                       />
                     );
                   })
@@ -961,8 +978,13 @@ export const DailyDataChart: React.FC<DailyDataChartProps> = ({
                   <Bar
                     dataKey={metric}
                     name={selectedService}
-                    fill={getServiceColor(selectedService)}
-                    radius={[4, 4, 0, 0]}
+                    fill="url(#daily-bar-custom-selected-v)"
+                    stroke={getServiceColor(selectedService)}
+                    strokeOpacity={0.5}
+                    strokeWidth={0.75}
+                    background={GLASS_BAR_BG}
+                    radius={[7, 7, 2, 2]}
+                    maxBarSize={28}
                   />
                 )}
               </BarChart>

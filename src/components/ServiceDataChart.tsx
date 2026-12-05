@@ -10,12 +10,20 @@ import {
   XAxis,
   YAxis,
   CartesianGrid,
-  Legend,
+  LabelList,
 } from 'recharts';
-import { Layers, PieChart as PieIcon, BarChart2, DollarSign } from 'lucide-react';
+import { Layers, PieChart as PieIcon, BarChart2, Hash } from 'lucide-react';
 import { RegionData } from '../data/revenueData';
 import { DisplayUnit } from '../types';
 import { formatVND, formatPercent } from '../utils/formatters';
+import {
+  GlassChartDefs,
+  GLASS_GRID_PROPS,
+  GLASS_AXIS_PROPS,
+  GLASS_CURSOR,
+  GLASS_BAR_BG,
+  formatCompactBarCount,
+} from './GlassChartPrimitives';
 
 interface ServiceDataChartProps {
   regions: RegionData[];
@@ -43,8 +51,9 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
   onSelectService,
 }) => {
   const [chartMode, setChartMode] = useState<'donut' | 'bar'>('donut');
+  const [showLabels, setShowLabels] = useState(true);
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
 
-  // Aggregate service data across all regions for the active month
   const serviceMap: Record<string, { name: string; dataCount: number; totalCp: number }> = {};
 
   const normalizeSvc = (rawName: string) => {
@@ -78,21 +87,21 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
 
   const serviceList = Object.values(serviceMap).sort((a, b) => b.dataCount - a.dataCount);
   const totalServiceData = serviceList.reduce((acc, s) => acc + s.dataCount, 0);
-  const totalServiceCp = serviceList.reduce((acc, s) => acc + s.totalCp, 0);
 
   const chartData = serviceList.map((s, idx) => ({
     ...s,
     sharePercent: totalServiceData > 0 ? (s.dataCount / totalServiceData) * 100 : 0,
     cpPerData: s.dataCount > 0 ? s.totalCp / s.dataCount : 0,
     color: SERVICE_COLORS[idx % SERVICE_COLORS.length],
+    gradKey: `svc-${idx}`,
   }));
 
   const CustomTooltip = ({ active, payload }: any) => {
     if (active && payload && payload.length) {
       const data = payload[0].payload;
       return (
-        <div className="bg-slate-900 border border-slate-700 p-3.5 rounded-xl shadow-xl text-xs space-y-1.5 z-50 min-w-[210px]">
-          <p className="font-bold text-white text-sm border-b border-slate-800 pb-1 flex items-center justify-between">
+        <div className="bg-slate-900/95 backdrop-blur-xl border border-white/15 p-3.5 rounded-xl shadow-2xl text-xs space-y-1.5 z-50 min-w-[215px]">
+          <p className="font-bold text-white text-sm border-b border-slate-800 pb-1 flex items-center justify-between gap-3">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: data.color }} />
               {data.name}
@@ -101,13 +110,13 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
           </p>
           <div className="flex justify-between items-center text-slate-300 pt-1">
             <span className="text-blue-400 font-medium">Data Dịch Vụ:</span>
-            <span className="font-bold text-blue-300 text-sm">
+            <span className="font-bold text-blue-300 text-sm tabular-nums">
               {data.dataCount.toLocaleString('vi-VN')} data
             </span>
           </div>
           <div className="flex justify-between items-center text-slate-400">
             <span>Tỷ trọng:</span>
-            <span className="font-semibold text-slate-200">
+            <span className="font-semibold text-slate-200 tabular-nums">
               {formatPercent(data.sharePercent)}
             </span>
           </div>
@@ -115,13 +124,13 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
             <div className="border-t border-slate-800/80 pt-1 space-y-1">
               <div className="flex justify-between items-center text-slate-300">
                 <span>CP Dịch Vụ:</span>
-                <span className="font-semibold text-amber-300">
+                <span className="font-semibold text-amber-300 tabular-nums">
                   {formatVND(data.totalCp, displayUnit)}
                 </span>
               </div>
               <div className="flex justify-between items-center text-slate-400">
                 <span>CP / 1 Data:</span>
-                <span className="font-semibold text-emerald-400">
+                <span className="font-semibold text-emerald-400 tabular-nums">
                   {formatVND(data.cpPerData, displayUnit)}
                 </span>
               </div>
@@ -150,29 +159,46 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
         </div>
 
         {/* Chart View Toggle */}
-        <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
-          <button
-            onClick={() => setChartMode('donut')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              chartMode === 'donut'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <PieIcon className="w-3.5 h-3.5" />
-            <span>Hình Tròn</span>
-          </button>
-          <button
-            onClick={() => setChartMode('bar')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all ${
-              chartMode === 'bar'
-                ? 'bg-blue-600 text-white shadow-sm'
-                : 'text-slate-400 hover:text-white'
-            }`}
-          >
-            <BarChart2 className="w-3.5 h-3.5" />
-            <span>Cột</span>
-          </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          {chartMode === 'bar' && (
+            <button
+              onClick={() => setShowLabels((v) => !v)}
+              className={`px-2.5 py-1.5 rounded-xl border text-xs font-medium flex items-center gap-1 transition-all cursor-pointer ${
+                showLabels
+                  ? 'bg-blue-500/15 border-blue-500/40 text-blue-300'
+                  : 'bg-slate-800 border-slate-700 text-slate-400 hover:text-white'
+              }`}
+              title="Bật/tắt hiển thị số trên đỉnh cột"
+            >
+              <Hash className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Số đỉnh cột</span>
+            </button>
+          )}
+
+          <div className="flex items-center bg-slate-800 p-1 rounded-xl border border-slate-700">
+            <button
+              onClick={() => setChartMode('donut')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                chartMode === 'donut'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <PieIcon className="w-3.5 h-3.5" />
+              <span>Hình Tròn</span>
+            </button>
+            <button
+              onClick={() => setChartMode('bar')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                chartMode === 'bar'
+                  ? 'bg-blue-600 text-white shadow-sm'
+                  : 'text-slate-400 hover:text-white'
+              }`}
+            >
+              <BarChart2 className="w-3.5 h-3.5" />
+              <span>Cột</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -188,27 +214,69 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
                   cx="50%"
                   cy="50%"
                   innerRadius={70}
-                  outerRadius={110}
+                  outerRadius={112}
                   paddingAngle={4}
                   dataKey="dataCount"
                   nameKey="name"
                 >
                   {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} stroke="#0f172a" strokeWidth={2} />
+                    <Cell
+                      key={`cell-${index}`}
+                      fill={entry.color}
+                      fillOpacity={0.92}
+                      stroke="rgba(255,255,255,0.22)"
+                      strokeWidth={1.5}
+                    />
                   ))}
                 </Pie>
                 <Tooltip content={<CustomTooltip />} />
               </PieChart>
             ) : (
-              <BarChart data={chartData} margin={{ top: 20, right: 10, left: 10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#334155" vertical={false} />
-                <XAxis dataKey="name" stroke="#cbd5e1" fontSize={11} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={11} width={45} />
-                <Tooltip content={<CustomTooltip />} />
-                <Bar dataKey="dataCount" name="Data Dịch Vụ" radius={[6, 6, 0, 0]}>
-                  {chartData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
+              <BarChart
+                data={chartData}
+                margin={{ top: 26, right: 10, left: 10, bottom: 20 }}
+                onMouseLeave={() => setHoveredIndex(null)}
+              >
+                <GlassChartDefs
+                  idPrefix="svc-chart"
+                  customColors={chartData.map((d) => ({ id: d.gradKey, color: d.color }))}
+                />
+                <CartesianGrid {...GLASS_GRID_PROPS} vertical={false} />
+                <XAxis dataKey="name" {...GLASS_AXIS_PROPS} />
+                <YAxis {...GLASS_AXIS_PROPS} width={45} />
+                <Tooltip content={<CustomTooltip />} cursor={GLASS_CURSOR} />
+                <Bar
+                  dataKey="dataCount"
+                  name="Data Dịch Vụ"
+                  radius={[8, 8, 2, 2]}
+                  background={GLASS_BAR_BG}
+                  maxBarSize={44}
+                  onMouseEnter={(_, idx) => setHoveredIndex(idx)}
+                  onMouseLeave={() => setHoveredIndex(null)}
+                >
+                  {chartData.map((entry, index) => {
+                    const isTop = index === 0 && entry.dataCount > 0;
+                    const isDimmed = hoveredIndex !== null && hoveredIndex !== index;
+                    return (
+                      <Cell
+                        key={`cell-${index}`}
+                        fill={`url(#svc-chart-custom-${entry.gradKey}-v)`}
+                        stroke={entry.color}
+                        strokeOpacity={isTop ? 0.9 : 0.45}
+                        strokeWidth={isTop ? 1.25 : 0.7}
+                        fillOpacity={isDimmed ? 0.38 : 1}
+                        filter={hoveredIndex === index || isTop ? 'url(#svc-chart-glow)' : undefined}
+                      />
+                    );
+                  })}
+                  {showLabels && (
+                    <LabelList
+                      dataKey="dataCount"
+                      position="top"
+                      offset={6}
+                      formatter={(val: any) => formatCompactBarCount(Number(val))}
+                    />
+                  )}
                 </Bar>
               </BarChart>
             )}
@@ -252,11 +320,11 @@ export const ServiceDataChart: React.FC<ServiceDataChartProps> = ({
                 </div>
 
                 <div className="text-right">
-                  <p className="text-sm font-extrabold text-blue-400">
+                  <p className="text-sm font-extrabold text-blue-400 tabular-nums">
                     {svc.dataCount.toLocaleString('vi-VN')} <span className="text-xs font-normal text-slate-400">data</span>
                   </p>
                   {svc.totalCp > 0 && (
-                    <p className="text-[11px] text-amber-400 font-medium">
+                    <p className="text-[11px] text-amber-400 font-medium tabular-nums">
                       {formatVND(svc.totalCp, displayUnit)}
                     </p>
                   )}
