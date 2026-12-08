@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { MONTHLY_DATA, MonthDataset } from './data/revenueData';
 import { MonthTab, DisplayUnit, UIStyle } from './types';
 import { KPISummary } from './components/KPISummary';
@@ -15,6 +15,7 @@ import { SheetStatusBanner } from './components/SheetStatusBanner';
 import { MonthNavigation } from './components/MonthNavigation';
 import { QuarterSummaryBanner } from './components/QuarterSummaryBanner';
 import { CustomRangeBanner } from './components/CustomRangeBanner';
+import { WallpaperBackdrop } from './components/WallpaperBackdrop';
 import {
   isQuarterTab,
   getQuarterDataset,
@@ -24,12 +25,29 @@ import {
   getCustomRangeDataset,
 } from './utils/quarterAggregator';
 import {
+  WALLPAPER_PRESETS,
+  WallpaperId,
+  getStoredWallpaperId,
+  saveWallpaperId,
+  getStoredWallpaperOpacity,
+  saveWallpaperOpacity,
+  getStoredWallpaperBlur,
+  saveWallpaperBlur,
+  getStoredCustomWallpaper,
+  saveCustomWallpaper,
+  compressWallpaperFile,
+  dispatchWallpaperChanged,
+} from './utils/wallpaperManager';
+import {
   TrendingUp,
   DollarSign,
   Sun,
   Moon,
   Zap,
   Layers,
+  Image as ImageIcon,
+  Check,
+  Upload,
 } from 'lucide-react';
 import {
   fetchGoogleSheetData,
@@ -119,6 +137,83 @@ export default function App() {
     setUiStyle((prev) => (prev === 'glassy' ? 'classic' : 'glassy'));
   };
 
+  // Wallpaper Selector State
+  const [isWallpaperOpen, setIsWallpaperOpen] = useState(false);
+  const [wallpaperId, setWallpaperId] = useState<WallpaperId>(() => getStoredWallpaperId());
+  const [wallpaperOpacity, setWallpaperOpacity] = useState<number>(() => getStoredWallpaperOpacity());
+  const [wallpaperBlur, setWallpaperBlur] = useState<number>(() => getStoredWallpaperBlur());
+  const [customWallpaperSrc, setCustomWallpaperSrc] = useState<string | null>(() =>
+    getStoredCustomWallpaper()
+  );
+  const [wallpaperUploadError, setWallpaperUploadError] = useState<string | null>(null);
+  const wallpaperDropdownRef = useRef<HTMLDivElement>(null);
+  const wallpaperInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (
+        wallpaperDropdownRef.current &&
+        !wallpaperDropdownRef.current.contains(e.target as Node)
+      ) {
+        setIsWallpaperOpen(false);
+      }
+    };
+    if (isWallpaperOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isWallpaperOpen]);
+
+  const handleSelectWallpaper = (id: WallpaperId) => {
+    setWallpaperUploadError(null);
+    setWallpaperId(id);
+    saveWallpaperId(id);
+    if (uiStyle !== 'glassy' && id !== 'none') {
+      setUiStyle('glassy');
+    }
+    const matchedPreset = WALLPAPER_PRESETS.find((p) => p.id === id);
+    if (matchedPreset && matchedPreset.mode !== themeMode) {
+      setThemeMode(matchedPreset.mode);
+    }
+    dispatchWallpaperChanged();
+  };
+
+  const handleWallpaperOpacityChange = (val: number) => {
+    setWallpaperOpacity(val);
+    saveWallpaperOpacity(val);
+    dispatchWallpaperChanged();
+  };
+
+  const handleWallpaperBlurChange = (val: number) => {
+    setWallpaperBlur(val);
+    saveWallpaperBlur(val);
+    dispatchWallpaperChanged();
+  };
+
+  const handleUploadCustomWallpaper = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setWallpaperUploadError(null);
+    try {
+      const compressed = await compressWallpaperFile(file);
+      const ok = saveCustomWallpaper(compressed);
+      if (!ok) {
+        setWallpaperUploadError('Ảnh quá lớn, vui lòng chọn ảnh nhẹ hơn.');
+        return;
+      }
+      setCustomWallpaperSrc(compressed);
+      setWallpaperId('custom');
+      saveWallpaperId('custom');
+      if (uiStyle !== 'glassy') {
+        setUiStyle('glassy');
+      }
+      dispatchWallpaperChanged();
+    } catch {
+      setWallpaperUploadError('Không thể đọc ảnh, vui lòng thử file JPG/PNG khác.');
+    }
+  };
+
   // Google Sheet live synchronization state
   const [sheetUrl, setSheetUrl] = useState<string>(DEFAULT_SHEET_URL);
   const [monthlyDatasets, setMonthlyDatasets] = useState<MonthDataset[]>(() => MONTHLY_DATA);
@@ -182,7 +277,7 @@ export default function App() {
 
   return (
     <div id="dashboard-root-container" className="relative min-h-screen bg-slate-950 text-slate-100 font-sans antialiased selection:bg-blue-500 selection:text-white flex flex-col">
-      {uiStyle === 'glassy' && <div className="glassy-ambient-bg" aria-hidden="true" />}
+      {uiStyle === 'glassy' && <WallpaperBackdrop effectiveTheme={themeMode} />}
       {/* Top Header */}
       <header className="bg-slate-900/90 backdrop-blur-xl border-b border-slate-800 text-white sticky top-0 z-40 shadow-lg">
         <div className="max-w-[1650px] mx-auto px-4 sm:px-6 lg:px-8 pt-3 pb-1.5">
@@ -253,6 +348,168 @@ export default function App() {
               <Layers className="w-3.5 h-3.5 text-cyan-400" />
               <span className="hidden sm:inline">{uiStyle === 'glassy' ? 'Glassy v2' : 'Chuẩn'}</span>
             </button>
+
+            {/* Wallpaper Picker Popover */}
+            <div className="relative" ref={wallpaperDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsWallpaperOpen((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer ${
+                  wallpaperId !== 'none'
+                    ? 'bg-indigo-500/15 border-indigo-400/40 text-indigo-300 hover:bg-indigo-500/25 shadow-sm'
+                    : 'bg-slate-800/80 border-slate-700/80 text-slate-300 hover:text-white hover:bg-slate-700'
+                }`}
+                title="Đổi ảnh nền Sóng Thủy Tinh & Lụa 3D hoặc tải ảnh riêng"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
+                <span className="hidden md:inline">Ảnh Nền</span>
+              </button>
+
+              {isWallpaperOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-88 rounded-2xl bg-slate-900/98 backdrop-blur-xl border border-slate-700 shadow-2xl p-3 z-50 text-slate-100 month-nav-popover space-y-3">
+                  <div className="flex items-center justify-between px-0.5">
+                    <span className="text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                      <ImageIcon className="w-3.5 h-3.5 text-cyan-400" />
+                      Bộ Sưu Tập Ảnh Nền
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSelectWallpaper('auto')}
+                      className={`text-[10px] px-2 py-0.5 rounded-md border font-semibold transition-all cursor-pointer ${
+                        wallpaperId === 'auto'
+                          ? 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40'
+                          : 'bg-slate-900/70 text-slate-400 border-slate-800 hover:text-white'
+                      }`}
+                    >
+                      Tự động Sáng/Tối
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 max-h-[215px] overflow-y-auto pr-0.5 no-scrollbar">
+                    {WALLPAPER_PRESETS.map((preset) => {
+                      const isSelected = wallpaperId === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => handleSelectWallpaper(preset.id)}
+                          className={`group relative rounded-xl overflow-hidden border text-left transition-all cursor-pointer ${
+                            isSelected
+                              ? 'border-cyan-400 ring-2 ring-cyan-400/40 shadow-lg'
+                              : 'border-slate-800 hover:border-slate-600'
+                          }`}
+                        >
+                          <div className="relative h-16 w-full overflow-hidden bg-slate-950">
+                            <img
+                              src={preset.src}
+                              alt={preset.name}
+                              referrerPolicy="no-referrer"
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                            />
+                            <div
+                              className="absolute inset-0 pointer-events-none"
+                              style={{ background: 'linear-gradient(to top, rgba(2, 6, 23, 0.45) 0%, transparent 60%)' }}
+                            />
+                            <span
+                              className={`absolute top-1.5 left-1.5 text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                                preset.mode === 'light'
+                                  ? 'bg-white/85 text-slate-900'
+                                  : 'bg-slate-900/85 text-cyan-300 border border-cyan-500/30'
+                              }`}
+                            >
+                              {preset.mode === 'light' ? 'Sáng' : 'Tối'}
+                            </span>
+                            {isSelected && (
+                              <span className="absolute top-1.5 right-1.5 w-4 h-4 rounded-full bg-cyan-500 text-white flex items-center justify-center shadow">
+                                <Check className="w-2.5 h-2.5" />
+                              </span>
+                            )}
+                          </div>
+                          <div className="p-1.5 bg-slate-950/90">
+                            <div className="text-[11px] font-bold text-slate-100 truncate">
+                              {preset.name}
+                            </div>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-1.5">
+                    <input
+                      ref={wallpaperInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleUploadCustomWallpaper}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => wallpaperInputRef.current?.click()}
+                      className={`px-2.5 py-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        wallpaperId === 'custom' && customWallpaperSrc
+                          ? 'bg-cyan-500/15 border-cyan-400/50 text-cyan-300'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-300 hover:bg-slate-800/80 hover:text-white'
+                      }`}
+                    >
+                      <Upload className="w-3.5 h-3.5 text-cyan-400" />
+                      <span>Tải ảnh từ máy</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleSelectWallpaper('none')}
+                      className={`px-2.5 py-2 rounded-xl border text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                        wallpaperId === 'none'
+                          ? 'bg-slate-800 border-slate-600 text-white'
+                          : 'bg-slate-950/70 border-slate-800 text-slate-400 hover:bg-slate-800/80 hover:text-white'
+                      }`}
+                    >
+                      <span>Không dùng ảnh</span>
+                    </button>
+                  </div>
+
+                  {wallpaperUploadError && (
+                    <p className="text-[10px] text-rose-400 px-1">{wallpaperUploadError}</p>
+                  )}
+
+                  {wallpaperId !== 'none' && (
+                    <div className="p-2.5 rounded-xl bg-slate-950/80 border border-slate-800 space-y-2">
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] mb-1">
+                          <span className="font-semibold text-slate-300">Độ rõ ảnh nền</span>
+                          <span className="font-mono text-cyan-300 font-bold">{wallpaperOpacity}%</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={25}
+                          max={100}
+                          step={1}
+                          value={wallpaperOpacity}
+                          onChange={(e) => handleWallpaperOpacityChange(Number(e.target.value))}
+                          className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                        />
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between text-[11px] mb-1">
+                          <span className="font-semibold text-slate-300">Làm mờ hậu cảnh</span>
+                          <span className="font-mono text-cyan-300 font-bold">{wallpaperBlur}px</span>
+                        </div>
+                        <input
+                          type="range"
+                          min={0}
+                          max={16}
+                          step={1}
+                          value={wallpaperBlur}
+                          onChange={(e) => handleWallpaperBlurChange(Number(e.target.value))}
+                          className="w-full h-1.5 bg-slate-800 rounded-lg appearance-none cursor-pointer accent-cyan-400"
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
 
             {/* Theme Toggle Button */}
             <button

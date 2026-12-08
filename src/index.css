@@ -970,6 +970,11 @@ html[data-custom-theme="true"].theme-light .border-slate-700 {
   will-change: transform;
 }
 
+.glassy-ambient-bg--has-image::before,
+.glassy-ambient-bg--has-image::after {
+  display: none;
+}
+
 /* Dark Glassy v2 Ambient Orbs & Canvas */
 html[data-ui-style="glassy"]:not(.theme-light) body,
 html[data-ui-style="glassy"]:not(.theme-light) #root {
