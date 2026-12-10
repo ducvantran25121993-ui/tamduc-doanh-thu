@@ -1319,4 +1319,56 @@ html[data-ui-style="glassy"] .rounded-3xl {
   }
 }
 
+/* Native <select> & <option> popup readability fix (prevents white-on-white OS dropdowns in Dark/Glassy v2 mode) */
+html:not(.theme-light),
+body:not(.theme-light),
+.theme-dark,
+html:not(.theme-light) select {
+  color-scheme: dark;
+}
+
+html:not(.theme-light) #root select option,
+html:not(.theme-light) #root select optgroup,
+html[data-ui-style="glassy"]:not(.theme-light) select option[class],
+html[data-ui-style="glassy"]:not(.theme-light) select option,
+html:not(.theme-light) select option,
+html:not(.theme-light) select optgroup {
+  background: #0f172a !important;
+  background-color: #0f172a !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  color: #f1f5f9 !important;
+}
+
+html:not(.theme-light) #root select option:checked,
+html:not(.theme-light) #root select option:hover,
+html[data-ui-style="glassy"]:not(.theme-light) select option:checked,
+html[data-ui-style="glassy"]:not(.theme-light) select option:hover {
+  background: #2563eb !important;
+  background-color: #2563eb !important;
+  color: #ffffff !important;
+}
+
+html.theme-light select {
+  color-scheme: light;
+}
+
+html.theme-light #root select option,
+html.theme-light #root select optgroup,
+html[data-ui-style="glassy"].theme-light select option[class],
+html[data-ui-style="glassy"].theme-light select option,
+html.theme-light select option,
+html.theme-light select optgroup {
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  box-shadow: none !important;
+  color: #0f172a !important;
+}
+
+
 
