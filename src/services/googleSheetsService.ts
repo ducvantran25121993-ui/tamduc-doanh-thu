@@ -24,6 +24,71 @@ export interface SheetFetchResult {
 }
 
 export const DEFAULT_SHEET_URL = 'https://docs.google.com/spreadsheets/d/1P5TRZCUnGjQEb1pg4pBhzTqOZZ3_M104v2N7C5AHx5w/edit?gid=918582651#gid=918582651';
+export const REVENUE_PIVOT_SHEET_ID = '109rfxEsPz0oQ7RUSKTgiNkuz0nfTqUo3wIy_M-cypyo';
+export const REVENUE_PIVOT_GID = '1400754475';
+export const REVENUE_PIVOT_URL = `https://docs.google.com/spreadsheets/d/${REVENUE_PIVOT_SHEET_ID}/edit?gid=${REVENUE_PIVOT_GID}#gid=${REVENUE_PIVOT_GID}`;
+
+// Quy ước mã chi nhánh (CN) -> Khu vực canonical cho Doanh Thu Tháng 12
+export const BRANCH_TO_REGION_MAP: Record<string, string> = {
+  'BC (VT)': 'Vũng Tàu',
+  'BC(VT)': 'Vũng Tàu',
+  'BC': 'Vũng Tàu',
+  'BA CU': 'Vũng Tàu',
+  'BR': 'Vũng Tàu',
+  'BÀ RỊA': 'Vũng Tàu',
+  'PT': 'Vũng Tàu',
+  'PHƯỚC TỈNH': 'Vũng Tàu',
+  'XM': 'Vũng Tàu',
+  'XUYÊN MỘC': 'Vũng Tàu',
+  'BD': 'Bình Dương',
+  'DT (MH)': 'Bình Dương',
+  'DT(MH)': 'Bình Dương',
+  'DT': 'Bình Dương',
+  'BH': 'Biên Hòa',
+  'ĐP': 'Biên Hòa',
+  'ĐẠI PHƯỚC': 'Biên Hòa',
+  'BL': 'Bạc Liêu',
+  'CM': 'Cà Mau',
+  'CT1': 'Cần Thơ',
+  'CT2': 'Cần Thơ',
+  'CT': 'Cần Thơ',
+  'DA': 'Dĩ An',
+  'ĐL': 'Đà Lạt',
+  'ĐN': 'Đà Nẵng',
+  'ĐT': 'Đồng Tháp',
+  'BT': 'HCM',
+  'BÌNH TÂN': 'HCM',
+  'GV': 'HCM',
+  'GÒ VẤP': 'HCM',
+  'HM': 'HCM',
+  'HÓC MÔN': 'HCM',
+  'HÓCMOM': 'HCM',
+  'HVT (TB)': 'HCM',
+  'HVT(TB)': 'HCM',
+  'HVT': 'HCM',
+  'HOÀNG VĂN THỤ': 'HCM',
+  'LBB': 'HCM',
+  'LŨY BÁN BÍCH': 'HCM',
+  'LUỸ BÁN BÍCH': 'HCM',
+  'LM': 'HCM',
+  'LANDMARK': 'HCM',
+  'Q1': 'HCM',
+  'Q3': 'HCM',
+  'Q7': 'HCM',
+  'Q8 (BCH)': 'HCM',
+  'Q8(BCH)': 'HCM',
+  'Q8': 'HCM',
+  'Q9': 'HCM',
+  'TL': 'HCM',
+  'TÊN LỬA': 'HCM',
+  'TP': 'HCM',
+  'TÂN PHÚ': 'HCM',
+  'VLB': 'HCM',
+  'VĨNH LỘC B': 'HCM',
+  'QN': 'Quy Nhơn',
+  'ST': 'Sóc Trăng',
+  'TNI': 'Tây Ninh',
+};
 
 export const MONTH_GIDS: Record<number, string> = {
   1: '2039429667',
@@ -785,9 +850,219 @@ export function mergeDailyIntoMonthly(monthlyData: MonthDataset[], dailyData: Da
   });
 }
 
+function normalizeBranchKey(raw: string): string {
+  return raw
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toUpperCase()
+    .normalize('NFC');
+}
+
+function normalizeRegionMatchKey(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .normalize('NFC')
+    .replace(/hoà/g, 'hòa')
+    .replace(/\s+/g, ' ');
+}
+
+function resolveBranchRegion(branchRaw: string): string | null {
+  const key = normalizeBranchKey(branchRaw);
+  if (!key) return null;
+  if (BRANCH_TO_REGION_MAP[key]) return BRANCH_TO_REGION_MAP[key];
+  const noSpaceParen = key.replace(/\s*\(/g, '(');
+  if (BRANCH_TO_REGION_MAP[noSpaceParen]) return BRANCH_TO_REGION_MAP[noSpaceParen];
+  return null;
+}
+
+function parsePivotCurrency(val: string | undefined): number {
+  if (!val) return 0;
+  const trimmed = val.trim().replace(/[đ\s]/gi, '');
+  if (!trimmed) return 0;
+  if (/^-?\d{1,3}(,\d{3})+$/.test(trimmed)) {
+    const n = parseFloat(trimmed.replace(/,/g, ''));
+    return isNaN(n) ? 0 : n;
+  }
+  return parseNumber(val);
+}
+
+export const TARGET_REVENUE_PIVOT_COLUMNS = ['ĐK ZALO', 'HL WB', 'OL WB', 'WB'] as const;
+
+const TARGET_REVENUE_COLUMN_SET = new Set<string>(
+  TARGET_REVENUE_PIVOT_COLUMNS.map((col) =>
+    col.trim().replace(/\s+/g, ' ').toUpperCase().normalize('NFC')
+  )
+);
+
+function normalizePivotSourceHeader(raw: string): string {
+  return raw
+    .trim()
+    .replace(/^NGUỒN\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .toUpperCase()
+    .normalize('NFC');
+}
+
+export const REVENUE_PIVOT_SCALE_FACTOR = 10; // File nguồn rút gọn bớt 1 chữ số 0 nên tự nhân 10
+
+// Parse pivot sheet Doanh Thu Tháng 12 theo từng mã CN -> tổng theo Khu vực (chỉ cộng 4 cột ĐK ZALO, HL WB, OL WB, WB, nhân 10)
+export function parseExternalRevenuePivot(csvText: string): Record<string, number> {
+  const rows = parseCSV(csvText);
+  const regionTotals: Record<string, number> = {};
+  if (rows.length < 2) return regionTotals;
+
+  let headerRowIdx = -1;
+  let colBranch = -1;
+  let targetSourceCols: number[] = [];
+
+  for (let r = 0; r < Math.min(10, rows.length); r++) {
+    const row = rows[r];
+    if (!row) continue;
+
+    let candidateBranch = -1;
+    const candidateSourceCols: number[] = [];
+
+    row.forEach((cell, idx) => {
+      const lower = (cell || '').trim().toLowerCase().normalize('NFC');
+      if (lower === 'cn' || lower === 'chi nhánh') {
+        if (candidateBranch === -1) candidateBranch = idx;
+      } else {
+        const normCol = normalizePivotSourceHeader(cell || '');
+        if (TARGET_REVENUE_COLUMN_SET.has(normCol)) {
+          candidateSourceCols.push(idx);
+        }
+      }
+    });
+
+    if (candidateBranch !== -1) {
+      headerRowIdx = r;
+      colBranch = candidateBranch;
+      targetSourceCols = candidateSourceCols;
+      break;
+    }
+  }
+
+  if (headerRowIdx === -1 || colBranch === -1 || targetSourceCols.length === 0) {
+    return regionTotals;
+  }
+
+  for (let r = headerRowIdx + 1; r < rows.length; r++) {
+    const row = rows[r];
+    if (!row || row.length <= colBranch) continue;
+
+    const branchCell = (row[colBranch] || '').trim();
+    const lowerBranch = branchCell.toLowerCase().normalize('NFC');
+
+    // Dừng ở dòng Tổng cộng đầu tiên của bảng Pivot CN (tránh cộng trùng bảng Pivot Dịch vụ bên dưới)
+    if (lowerBranch.startsWith('tổng')) break;
+    if (!branchCell) continue;
+
+    const canonicalRegion = resolveBranchRegion(branchCell);
+    if (!canonicalRegion) continue;
+    // Việt Kiều chưa có chưa cần cập nhật
+    if (normalizeRegionMatchKey(canonicalRegion) === 'việt kiều') continue;
+
+    let rowRevenue = 0;
+    for (const colIdx of targetSourceCols) {
+      if (colIdx >= 0 && colIdx < row.length) {
+        rowRevenue += parsePivotCurrency(row[colIdx]);
+      }
+    }
+
+    const scaledRowRevenue = Math.round(rowRevenue * REVENUE_PIVOT_SCALE_FACTOR);
+    regionTotals[canonicalRegion] = (regionTotals[canonicalRegion] || 0) + scaledRowRevenue;
+  }
+
+  return regionTotals;
+}
+
+export function applyExternalMonthRevenue(
+  datasets: MonthDataset[],
+  monthNum: number,
+  revenueMap: Record<string, number>
+): MonthDataset[] {
+  const entries = Object.entries(revenueMap);
+  if (entries.length === 0) return datasets;
+
+  const normalizedRevenueMap = new Map<string, { canonicalName: string; revenue: number }>();
+  entries.forEach(([regionName, rev]) => {
+    const normKey = normalizeRegionMatchKey(regionName);
+    if (normKey === 'việt kiều') return;
+    normalizedRevenueMap.set(normKey, { canonicalName: regionName, revenue: rev });
+  });
+
+  return datasets.map((monthSet) => {
+    if (monthSet.month !== monthNum) return monthSet;
+
+    const matchedKeys = new Set<string>();
+    const updatedRegions = monthSet.regions.map((reg) => {
+      const normReg = normalizeRegionMatchKey(reg.name);
+      // Không cập nhật Việt Kiều
+      if (normReg === 'việt kiều') return reg;
+
+      const matched = normalizedRevenueMap.get(normReg);
+      if (matched) {
+        matchedKeys.add(normReg);
+        return {
+          ...reg,
+          revenue: matched.revenue,
+        };
+      }
+      return reg;
+    });
+
+    normalizedRevenueMap.forEach(({ canonicalName, revenue }, normKey) => {
+      if (!matchedKeys.has(normKey) && revenue > 0) {
+        updatedRegions.push({
+          name: canonicalName,
+          costVAT: 0,
+          revenue,
+          cpDichVu: 0,
+          cpTong: 0,
+          totalData: 0,
+          dataChatLuong: 0,
+          services: [
+            { name: 'Implant', cp: 0, dataCount: 0, dataChatLuong: 0 },
+            { name: 'Niềng', cp: 0, dataCount: 0, dataChatLuong: 0 },
+            { name: 'Sứ', cp: 0, dataCount: 0, dataChatLuong: 0 },
+            { name: 'TH', cp: 0, dataCount: 0, dataChatLuong: 0 },
+          ],
+        });
+      }
+    });
+
+    return {
+      ...monthSet,
+      regions: updatedRegions,
+    };
+  });
+}
+
+async function fetchFirstValidCsv(urls: string[], fetchOptions: RequestInit): Promise<string> {
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, fetchOptions);
+      if (res.ok) {
+        const text = await res.text();
+        if (text && !text.includes('<!DOCTYPE html>') && !text.includes('Error') && text.length > 50) {
+          return text;
+        }
+      }
+    } catch {
+      // try next fallback URL
+    }
+  }
+  return '';
+}
+
 // Fetch live Google Sheet data
 export async function fetchGoogleSheetData(sheetUrl: string = DEFAULT_SHEET_URL): Promise<SheetFetchResult> {
-  const spreadsheetId = extractSpreadsheetId(sheetUrl);
+  const rawSpreadsheetId = extractSpreadsheetId(sheetUrl);
+  const spreadsheetId =
+    rawSpreadsheetId === REVENUE_PIVOT_SHEET_ID
+      ? extractSpreadsheetId(DEFAULT_SHEET_URL)
+      : rawSpreadsheetId;
   const cacheBust = Date.now();
 
   // Multiple fallback endpoints with cache-busting to prevent browser caching stale CSVs
@@ -809,6 +1084,13 @@ export async function fetchGoogleSheetData(sheetUrl: string = DEFAULT_SHEET_URL)
     `/api/proxy-sheet?url=${encodeURIComponent(`https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&gid=739700982`)}&_t=${cacheBust}`
   ];
 
+  const revenuePivotCsvUrls = [
+    `https://docs.google.com/spreadsheets/d/${REVENUE_PIVOT_SHEET_ID}/export?format=csv&gid=${REVENUE_PIVOT_GID}&_t=${cacheBust}`,
+    `https://docs.google.com/spreadsheets/d/${REVENUE_PIVOT_SHEET_ID}/gviz/tq?tqx=out:csv&gid=${REVENUE_PIVOT_GID}&_t=${cacheBust}`,
+    `https://docs.google.com/spreadsheets/d/${REVENUE_PIVOT_SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent('pivot')}&_t=${cacheBust}`,
+    `/api/proxy-sheet?url=${encodeURIComponent(`https://docs.google.com/spreadsheets/d/${REVENUE_PIVOT_SHEET_ID}/export?format=csv&gid=${REVENUE_PIVOT_GID}`)}&_t=${cacheBust}`
+  ];
+
   const fetchOptions: RequestInit = {
     cache: 'no-store',
     headers: {
@@ -817,53 +1099,12 @@ export async function fetchGoogleSheetData(sheetUrl: string = DEFAULT_SHEET_URL)
     }
   };
 
-  let monthText = '';
-  for (const url of monthCsvUrls) {
-    try {
-      const res = await fetch(url, fetchOptions);
-      if (res.ok) {
-        const text = await res.text();
-        if (text && !text.includes('<!DOCTYPE html>') && !text.includes('Error') && text.length > 50) {
-          monthText = text;
-          break;
-        }
-      }
-    } catch {
-      // try next fallback URL
-    }
-  }
-
-  let dailyText = '';
-  for (const url of dailyCsvUrls) {
-    try {
-      const res = await fetch(url, fetchOptions);
-      if (res.ok) {
-        const text = await res.text();
-        if (text && !text.includes('<!DOCTYPE html>') && !text.includes('Error') && text.length > 50) {
-          dailyText = text;
-          break;
-        }
-      }
-    } catch {
-      // try next fallback URL
-    }
-  }
-
-  let checkinText = '';
-  for (const url of checkinCsvUrls) {
-    try {
-      const res = await fetch(url, fetchOptions);
-      if (res.ok) {
-        const text = await res.text();
-        if (text && !text.includes('<!DOCTYPE html>') && !text.includes('Error') && text.length > 50) {
-          checkinText = text;
-          break;
-        }
-      }
-    } catch {
-      // try next fallback URL
-    }
-  }
+  const [monthText, dailyText, checkinText, revenuePivotText] = await Promise.all([
+    fetchFirstValidCsv(monthCsvUrls, fetchOptions),
+    fetchFirstValidCsv(dailyCsvUrls, fetchOptions),
+    fetchFirstValidCsv(checkinCsvUrls, fetchOptions),
+    fetchFirstValidCsv(revenuePivotCsvUrls, fetchOptions),
+  ]);
 
   try {
     let monthlyData: MonthDataset[] = JSON.parse(JSON.stringify(MONTHLY_DATA));
@@ -878,7 +1119,7 @@ export async function fetchGoogleSheetData(sheetUrl: string = DEFAULT_SHEET_URL)
       }
     }
 
-    // Fetch individual month tabs for Month 1 through Month 10 directly using their exact tab GIDs
+    // Fetch individual month tabs for Month 1 through Month 12 directly using their exact tab GIDs
     const individualMonthPromises = Object.entries(MONTH_GIDS).map(async ([mStr, gid]) => {
       const m = parseInt(mStr, 10);
       const url = `https://docs.google.com/spreadsheets/d/${spreadsheetId}/export?format=csv&gid=${gid}&_t=${cacheBust}`;
@@ -966,6 +1207,15 @@ export async function fetchGoogleSheetData(sheetUrl: string = DEFAULT_SHEET_URL)
     if (checkinText) {
       const checkinMap = parseCheckinSheet(checkinText);
       monthlyData = applyCheckinData(monthlyData, checkinMap);
+    }
+
+    // Cập nhật doanh thu Tháng 12 realtime từ file pivot doanh thu (ngoại trừ Việt Kiều)
+    if (revenuePivotText) {
+      const month12RevenueMap = parseExternalRevenuePivot(revenuePivotText);
+      if (Object.keys(month12RevenueMap).length > 0) {
+        monthlyData = applyExternalMonthRevenue(monthlyData, 12, month12RevenueMap);
+        isLive = true;
+      }
     }
 
     if (dailyText) {
